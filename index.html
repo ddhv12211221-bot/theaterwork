@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>劇場時空對對碰 - 數位爭霸賽</title>
+    <style>
+        :root {
+            --pre-bg: #f0f4ff;
+            --prod-bg: #fff0f5;
+            --perf-bg: #ffffe0;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: "Microsoft JhengHei", sans-serif;
+            background-color: #f5f7fa;
+            margin: 0;
+            padding: 10px;
+            height: 100vh; /* 固定高度為整個螢幕 */
+            display: flex;
+            flex-direction: column;
+            user-select: none;
+            overflow: hidden; /* 防止整個頁面滾動 */
+        }
+        h1 {
+            color: #2c3e50;
+            margin: 0 0 10px 0;
+            font-size: 22px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        
+        /* 頂部戰情提示區 */
+        .info-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fff;
+            padding: 8px 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 10px;
+            flex-shrink: 0;
+        }
+        .tip-marquee {
+            color: #e67e22;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        /* 遊戲主要區域 - 左右分界 */
+        .main-content {
+            display: flex;
+            flex: 1;
+            gap: 15px;
+            min-height: 0; /* 讓 flex 子元素不會超出邊界 */
+        }
+
+        /* 左側：九宮格地圖 */
+        .grid-container {
+            flex: 2.2; /* 左側佔比大一點 */
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+            border-radius: 8px;
+            padding: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .grid-map {
+            display: grid;
+            grid-template-columns: 70px repeat(3, 1fr);
+            grid-template-rows: 40px repeat(3, 1fr);
+            gap: 6px;
+            flex: 1; /* 填滿剩餘空間 */
+        }
+        .grid-header {
+            font-weight: bold;
+            text-align: center;
+            background: #34495e;
+            color: white;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+        }
+        .grid-cell {
+            border: 2px dashed #bdc3c7;
+            border-radius: 6px;
+            padding: 5px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            overflow-y: auto; /* 若格子內卡片過多才會有內部滾動條 */
+            transition: background-color 0.2s;
+        }
+        .grid-cell.drag-over {
+            border-color: #2ecc71;
+            background-color: #eafaf1 !important;
+        }
+        /* 縱軸時期標籤背景 */
+        .row-pre { background-color: var(--pre-bg); }
+        .row-prod { background-color: var(--prod-bg); }
+        .row-perf { background-color: var(--perf-bg); }
+        
+        /* 右側：任務卡片池 */
+        .pool-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+            border-radius: 8px;
+            padding: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .pool-title {
+            margin: 0 0 10px 0;
+            font-size: 16px;
+            text-align: center;
+            color: #34495e;
+            background: #ecf0f1;
+            padding: 8px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+        .card-pool {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-content: flex-start;
+            overflow-y: auto; /* 若卡片太多可往下滾動 */
+            flex: 1;
+            padding-right: 5px;
+        }
+
+        /* 卡片樣式 */
+        .task-card {
+            background: white;
+            border: 2px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 6px 8px;
+            width: 100%; /* 卡片寬度跟著父元素跑 */
+            max-width: 200px;
+            cursor: grab;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            font-size: 13px;
+            line-height: 1.3;
+            display: flex;
+            align-items: flex-start;
+            gap: 5px;
+            margin: 0 auto;
+        }
+        .task-card:active { cursor: grabbing; }
+        .card-icon {
+            font-size: 16px;
+            flex-shrink: 0;
+        }
+        /* 色彩防呆提示 */
+        .hint-pre { border-left: 5px solid #3498db; }
+        .hint-prod { border-left: 5px solid #e91e63; }
+        .hint-perf { border-left: 5px solid #f1c40f; }
+
+        /* 隱藏關卡樣式 - 全螢幕覆蓋 */
+        .hidden-stage {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            z-index: 10;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+        .timeline-container {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin: 20px 0;
+            width: 80%;
+            max-width: 500px;
+        }
+        .timeline-slot {
+            padding: 12px;
+            background: #fff3cd;
+            border: 2px solid #ffeeba;
+            border-radius: 8px;
+            font-size: 15px;
+            cursor: move;
+            text-align: left;
+        }
+        .timeline-slot.dragging {
+            opacity: 0.5;
+        }
+        /* 按鈕 */
+        .btn {
+            background: #27ae60;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .btn:hover { background: #219653; }
+    </style>
+</head>
+<body>
+
+    <h1>🎨 《劇場時空對對碰》數位爭霸賽</h1>
+    
+    <!-- 頂部戰情提示區 -->
+    <div class="info-bar">
+        <div id="score-display">🏆 目前得分：<b>0</b> 分</div>
+        <div class="tip-marquee">💡 秘笈：看到「設計/詮釋」多屬藝術；「製作/彩排」多屬技術；「票務/宣傳」多屬行政。</div>
+    </div>
+
+    <!-- 遊戲主要區域 (左右分界) -->
+    <div class="main-content" id="main-game">
+        
+        <!-- 左側：九宮格地圖 -->
+        <div class="grid-container">
+            <div class="grid-map">
+                <!-- 橫軸標頭 -->
+                <div></div>
+                <div class="grid-header" style="background:#e74c3c;">藝術部門</div>
+                <div class="grid-header" style="background:#3498db;">技術部門</div>
+                <div class="grid-header" style="background:#2ecc71;">行政部門</div>
+
+                <!-- 前製期 列 -->
+                <div class="grid-header row-pre" style="color:#333;">前製期</div>
+                <div class="grid-cell row-pre" data-dept="art" data-period="pre"></div>
+                <div class="grid-cell row-pre" data-dept="tech" data-period="pre"></div>
+                <div class="grid-cell row-pre" data-dept="admin" data-period="pre"></div>
+
+                <!-- 製作期 列 -->
+                <div class="grid-header row-prod" style="color:#333;">製作期</div>
+                <div class="grid-cell row-prod" data-dept="art" data-period="prod"></div>
+                <div class="grid-cell row-prod" data-dept="tech" data-period="prod"></div>
+                <div class="grid-cell row-prod" data-dept="admin" data-period="prod"></div>
+
+                <!-- 演出期 列 -->
+                <div class="grid-header row-perf" style="color:#333;">演出期</div>
+                <div class="grid-cell row-perf" data-dept="art" data-period="perf"></div>
+                <div class="grid-cell row-perf" data-dept="tech" data-period="perf"></div>
+                <div class="grid-cell row-perf" data-dept="admin" data-period="perf"></div>
+            </div>
+        </div>
+
+        <!-- 右側：任務卡片池 -->
+        <div class="pool-container">
+            <div class="pool-title">📦 待分配任務卡</div>
+            <div class="card-pool" id="card-pool"></div>
+        </div>
+
+    </div>
+
+    <!-- 高階鷹架：自動觸發黃金隱藏關卡 -->
+    <div class="hidden-stage" id="hidden-stage">
+        <h2 style="color: #d35400;">✨ 恭喜解鎖！黃金隱藏任務 ✨</h2>
+        <p>系統檢測到你們完美分類！請將【技術部門】的任務依照<b>「微時間軸」先後順序</b>由上至下拖曳排序：</p>
+        <div class="timeline-container" id="timeline-pool">
+            <!-- 隱藏關卡拖拽物件將由 JS 生成 -->
+        </div>
+        <button class="btn" onclick="checkHiddenStage()">提交最終挑戰</button>
+    </div>
+
+    <script>
+        // 12張任務特質卡資料庫
+        const taskCards = [
+            { id: 1, text: "選擇劇本、找齊製作人與導演", dept: "art", period: "pre", icon: "📖", hint: "hint-pre" },
+            { id: 2, text: "演員開始排練、進行角色詮釋", dept: "art", period: "prod", icon: "🎭", hint: "hint-prod" },
+            { id: 3, text: "演員登台正式演出及謝幕", dept: "art", period: "perf", icon: "🌟", hint: "hint-perf" },
+            { id: 4, text: "召開前製技術會議、評估舞台安全", dept: "tech", period: "pre", icon: "📐", hint: "hint-pre" },
+            { id: 5, text: "繪製布景施工圖、記錄演員走位", dept: "tech", period: "prod", icon: "📝", hint: "hint-prod" },
+            { id: 6, text: "進行技術彩排、換景練習與Call Cue", dept: "tech", period: "perf", icon: "🎧", hint: "hint-perf" },
+            { id: 7, text: "規劃製作總預算與尋找演出場地", dept: "admin", period: "pre", icon: "💰", hint: "hint-pre" },
+            { id: 8, text: "開賣票券、印製海報與宣傳行銷", dept: "admin", period: "prod", icon: "🎫", hint: "hint-prod" },
+            { id: 9, text: "前台觀眾服務、處理現場票務", dept: "admin", period: "perf", icon: "👥", hint: "hint-perf" },
+            { id: 10, text: "根據角色意象設計服裝與造型", dept: "art", period: "prod", icon: "👗", hint: "hint-prod" },
+            { id: 11, text: "動手製作布景、搭設排練場道具", dept: "tech", period: "prod", icon: "🔨", hint: "hint-prod" },
+            { id: 12, text: "召開劇團演出後檢討會", dept: "admin", period: "perf", icon: "📊", hint: "hint-perf" }
+        ];
+
+        const cardPool = document.getElementById('card-pool');
+        const cells = document.querySelectorAll('.grid-cell');
+        let currentScore = 0;
+
+        // 初始化隨機洗牌並渲染卡片
+        function initGame() {
+            const shuffled = [...taskCards].sort(() => Math.random() - 0.5);
+            shuffled.forEach(card => {
+                const cardEl = document.createElement('div');
+                cardEl.className = `task-card ${card.hint}`;
+                cardEl.draggable = true;
+                cardEl.id = `card-${card.id}`;
+                cardEl.innerHTML = `<span class="card-icon">${card.icon}</span><span>${card.text}</span>`;
+                
+                // 綁定拖拽事件
+                cardEl.addEventListener('dragstart', e => {
+                    e.dataTransfer.setData('text/plain', card.id);
+                });
+                cardPool.appendChild(cardEl);
+            });
+        }
+
+        // 九宮格拖拽邏輯
+        cells.forEach(cell => {
+            cell.addEventListener('dragover', e => {
+                e.preventDefault();
+                cell.classList.add('drag-over');
+            });
+
+            cell.addEventListener('dragleave', () => {
+                cell.classList.remove('drag-over');
+            });
+
+            cell.addEventListener('drop', e => {
+                e.preventDefault();
+                cell.classList.remove('drag-over');
+                const cardId = e.dataTransfer.getData('text/plain');
+                if(!cardId) return;
+                const cardData = taskCards.find(c => c.id == cardId);
+                const cardEl = document.getElementById(`card-${cardId}`);
+
+                // 核對是否放置正確
+                if (cell.dataset.dept === cardData.dept && cell.dataset.period === cardData.period) {
+                    // 改變卡片寬度適應格子
+                    cardEl.style.width = '100%';
+                    cardEl.style.maxWidth = '100%';
+                    cardEl.style.fontSize = '12px';
+                    cell.appendChild(cardEl);
+                    cardEl.draggable = false; // 答對鎖定
+                    cardEl.style.background = "#e2e8f0";
+                    updateScore(10);
+                    checkGameComplete();
+                } else {
+                    alert("⚠️ 這個職務在時空軌道上不應該在這裡喔，再討論看看！");
+                }
+            });
+        });
+
+        function updateScore(points) {
+            currentScore += points;
+            document.getElementById('score-display').innerHTML = `🏆 目前得分：<b>${currentScore}</b> 分`;
+        }
+
+        // 檢查是否九宮格全對
+        function checkGameComplete() {
+            const remainingCards = cardPool.querySelectorAll('.task-card');
+            if (remainingCards.length === 0) {
+                setTimeout(() => {
+                    initHiddenStage();
+                }, 800);
+            }
+        }
+
+        // 高階鷹架：初始化技術部門微時間軸排序（已移除文字前方數字，恢復闖關感）
+        const hiddenData = [
+            { order: 1, text: "繪製布景施工圖" },
+            { order: 2, text: "動手製作布景道具" },
+            { order: 3, text: "進劇場裝台" },
+            { order: 4, text: "進行技術彩排與Call Cue" }
+        ];
+
+        function initHiddenStage() {
+            const hiddenStage = document.getElementById('hidden-stage');
+            hiddenStage.style.display = 'flex';
+            const timelinePool = document.getElementById('timeline-pool');
+            timelinePool.innerHTML = ''; // 清空
+            
+            // 打亂微時間軸順序讓學生排序
+            const shuffledHidden = [...hiddenData].sort(() => Math.random() - 0.5);
+            shuffledHidden.forEach(item => {
+                const itemEl = document.createElement('div');
+                itemEl.className = 'timeline-slot';
+                itemEl.draggable = true;
+                itemEl.dataset.order = item.order;
+                itemEl.innerText = item.text;
+
+                // 垂直拖拽排序邏輯
+                itemEl.addEventListener('dragstart', e => {
+                    itemEl.classList.add('dragging');
+                });
+                itemEl.addEventListener('dragend', () => itemEl.classList.remove('dragging'));
+
+                timelinePool.appendChild(itemEl);
+            });
+
+            timelinePool.addEventListener('dragover', e => {
+                e.preventDefault();
+                const afterElement = getDragAfterElement(timelinePool, e.clientY);
+                const dragging = document.querySelector('.dragging');
+                if (afterElement == null) {
+                    timelinePool.appendChild(dragging);
+                } else {
+                    timelinePool.insertBefore(dragging, afterElement);
+                }
+            });
+        }
+
+        function getDragAfterElement(container, y) {
+            const draggableElements = [...container.querySelectorAll('.timeline-slot:not(.dragging)')];
+            return draggableElements.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                if (offset < 0 && offset > closest.offset) {
+                    return { offset: offset, element: child };
+                } else {
+                    return closest;
+                }
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        }
+
+        // 檢查隱藏關卡答案
+        function checkHiddenStage() {
+            const slots = document.querySelectorAll('.timeline-slot');
+            let isCorrect = true;
+            slots.forEach((slot, index) => {
+                if (parseInt(slot.dataset.order) !== index + 1) {
+                    isCorrect = false;
+                }
+            });
+
+            if (isCorrect) {
+                updateScore(30);
+                alert(`🎉 完美破關！你們成功完成了黃金微時間軸挑戰！總得分為：${currentScore} 分！`);
+            } else {
+                alert("❌ 微時間軸的順序有一點瑕疵，再重新調整看看前後順序吧！");
+            }
+        }
+
+        // 啟動遊戲
+        initGame();
+    </script>
+</body>
+</html>
